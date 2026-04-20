@@ -22,17 +22,27 @@ def directional_change_signal(price_series: pd.Series, threshold: float) -> pd.S
     The state is:
     1 for uptrend, -1 for downtrend, 0 before the first confirmed trend.
     """
-    values = price_series.astype(float).to_numpy()
-    signal = np.zeros(len(values), dtype=float)
+    values = price_series.astype(float)
+    signal = pd.Series(0.0, index=price_series.index, name=price_series.name)
 
-    if len(values) == 0:
-        return pd.Series(signal, index=price_series.index, name=price_series.name)
+    if values.empty:
+        return signal
 
-    last_high = values[0]
-    last_low = values[0]
+    last_high = np.nan
+    last_low = np.nan
     trend = 0.0
 
-    for i, price in enumerate(values):
+    for timestamp, price in values.items():
+        if pd.isna(price):
+            signal.loc[timestamp] = 0.0
+            continue
+
+        if np.isnan(last_high) or np.isnan(last_low):
+            last_high = price
+            last_low = price
+            signal.loc[timestamp] = trend
+            continue
+
         if price > last_high:
             last_high = price
         if price < last_low:
@@ -52,29 +62,44 @@ def directional_change_signal(price_series: pd.Series, threshold: float) -> pd.S
         elif trend == -1.0 and price < last_low:
             last_low = price
 
-        signal[i] = trend
+        signal.loc[timestamp] = trend
 
-    return pd.Series(signal, index=price_series.index, name=price_series.name)
+    return signal
+
+
+def persist_directional_positions(signals: pd.DataFrame) -> pd.DataFrame:
+    """
+    Carry the latest non-zero DC trend forward until a new reversal is detected.
+    """
+    return signals.replace(0.0, np.nan).ffill().fillna(0.0)
 
 
 def build_dc_signals(prices: pd.DataFrame, threshold: float) -> pd.DataFrame:
     """Build directional change signals for each asset."""
-    return pd.DataFrame(
+    signals = pd.DataFrame(
         {
-            column: directional_change_signal(prices[column].dropna(), threshold)
+            column: directional_change_signal(prices[column], threshold)
             for column in prices.columns
-        }
-    ).reindex(prices.index)
+        },
+        index=prices.index,
+    )
+    return persist_directional_positions(signals)
 
 
 def build_multi_threshold_dc_signals(
-    prices: pd.DataFrame, thresholds: list[float]
+    prices: pd.DataFrame, threshold_weights: dict[float, float]
 ) -> pd.DataFrame:
-    """Aggregate DC signals across thresholds via majority vote."""
-    signal_stack = [build_dc_signals(prices, threshold) for threshold in thresholds]
-    vote_total = sum(signal_stack)
+    """Aggregate DC signals across thresholds via configurable weighted voting."""
+    weighted_vote = pd.DataFrame(
+        0.0, index=prices.index, columns=prices.columns, dtype=float
+    )
 
-    majority = pd.DataFrame(0, index=prices.index, columns=prices.columns, dtype=float)
-    majority = majority.mask(vote_total > 0, 1.0)
-    majority = majority.mask(vote_total < 0, -1.0)
-    return majority
+    for threshold, weight in threshold_weights.items():
+        weighted_vote = weighted_vote.add(
+            build_dc_signals(prices, threshold) * weight, fill_value=0.0
+        )
+
+    signals = pd.DataFrame(0.0, index=prices.index, columns=prices.columns, dtype=float)
+    signals = signals.mask(weighted_vote > 0, 1.0)
+    signals = signals.mask(weighted_vote < 0, -1.0)
+    return persist_directional_positions(signals)

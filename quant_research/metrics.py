@@ -30,21 +30,52 @@ def total_return(cumulative: pd.Series) -> float:
 
 
 def performance_table(
-    strategy_returns: dict[str, pd.Series], cumulative_returns_map: dict[str, pd.Series]
+    backtest_results: dict[str, dict[str, pd.Series | pd.DataFrame]],
+    cumulative_returns_map: dict[str, pd.Series],
+    trading_days: int = 252,
 ) -> pd.DataFrame:
     """Build a performance summary table for multiple strategies."""
     rows = []
-    for name, returns in strategy_returns.items():
+    for name, result in backtest_results.items():
+        returns = result["returns"]
+        turnover = result["turnover"]
+        position_changes = result["position_changes"]
         cumulative = cumulative_returns_map[name]
         rows.append(
             {
                 "Strategy": name,
                 "Total Return": total_return(cumulative),
-                "Annualized Sharpe": annualized_sharpe_ratio(returns),
-                "Annualized Volatility": annualized_volatility(returns),
+                "Annualized Sharpe Ratio": annualized_sharpe_ratio(returns, trading_days),
+                "Annualized Volatility": annualized_volatility(returns, trading_days),
                 "Max Drawdown": max_drawdown(cumulative),
+                "Average Daily Return": returns.mean(),
+                "Turnover": turnover.mean(),
+                "Number of Trades / Position Changes": int(position_changes.sum()),
             }
         )
 
     table = pd.DataFrame(rows).set_index("Strategy")
-    return table.sort_values("Annualized Sharpe", ascending=False)
+    return table.sort_values("Annualized Sharpe Ratio", ascending=False)
+
+
+def format_performance_table(summary: pd.DataFrame) -> pd.DataFrame:
+    """Format the summary table for console output."""
+    formatted = summary.copy()
+    percentage_columns = [
+        "Total Return",
+        "Annualized Volatility",
+        "Max Drawdown",
+        "Average Daily Return",
+        "Turnover",
+    ]
+
+    for column in percentage_columns:
+        formatted[column] = formatted[column].map(lambda x: f"{x:.2%}")
+
+    formatted["Annualized Sharpe Ratio"] = formatted["Annualized Sharpe Ratio"].map(
+        lambda x: f"{x:.2f}"
+    )
+    formatted["Number of Trades / Position Changes"] = formatted[
+        "Number of Trades / Position Changes"
+    ].map(lambda x: f"{int(x)}")
+    return formatted

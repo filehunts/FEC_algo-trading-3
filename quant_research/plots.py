@@ -6,35 +6,50 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 
-def plot_strategy_comparison(
-    cumulative_returns_map: dict[str, pd.Series],
-    drawdowns_map: dict[str, pd.Series],
-    output_path: str | None = "output/strategy_comparison.png",
-) -> str | None:
-    """Plot cumulative returns and drawdowns for all strategies."""
-    fig, axes = plt.subplots(2, 1, figsize=(12, 10), sharex=True)
+def _save_line_plot(
+    series_map: dict[str, pd.Series],
+    title: str,
+    ylabel: str,
+    output_path: str,
+) -> str:
+    """Save a labeled multi-strategy time-series chart."""
+    fig, ax = plt.subplots(figsize=(12, 6))
 
-    for name, series in cumulative_returns_map.items():
-        axes[0].plot(series.index, series, label=name, linewidth=2)
-    axes[0].set_title("Cumulative Returns")
-    axes[0].set_ylabel("Growth of $1")
-    axes[0].grid(alpha=0.3)
-    axes[0].legend()
+    for name, series in series_map.items():
+        ax.plot(series.index, series, label=name, linewidth=2)
 
-    for name, series in drawdowns_map.items():
-        axes[1].plot(series.index, series, label=name, linewidth=2)
-    axes[1].set_title("Drawdowns")
-    axes[1].set_ylabel("Drawdown")
-    axes[1].set_xlabel("Date")
-    axes[1].grid(alpha=0.3)
-    axes[1].legend()
-
+    ax.set_title(title)
+    ax.set_ylabel(ylabel)
+    ax.set_xlabel("Date")
+    ax.grid(alpha=0.3)
+    ax.legend()
     fig.tight_layout()
 
-    if output_path is not None:
-        path = Path(output_path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(path, dpi=150, bbox_inches="tight")
-
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
-    return output_path
+    return str(path)
+
+
+def plot_research_outputs(
+    cumulative_returns_map: dict[str, pd.Series],
+    drawdowns_map: dict[str, pd.Series],
+    output_dir: str = "output",
+) -> dict[str, str]:
+    """Save the cumulative return and drawdown charts for the research package."""
+    output_root = Path(output_dir)
+    return {
+        "cumulative_returns": _save_line_plot(
+            cumulative_returns_map,
+            title="Cumulative Returns by Strategy",
+            ylabel="Growth of $1",
+            output_path=str(output_root / "cumulative_returns.png"),
+        ),
+        "drawdowns": _save_line_plot(
+            drawdowns_map,
+            title="Drawdowns by Strategy",
+            ylabel="Drawdown",
+            output_path=str(output_root / "drawdowns.png"),
+        ),
+    }
