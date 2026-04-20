@@ -9,13 +9,7 @@ from quant_research.backtest import (
     equal_weighted_portfolio_returns,
 )
 from quant_research.config import (
-    DC_MULTI_THRESHOLDS,
-    DC_THRESHOLD,
-    END_DATE,
-    MOMENTUM_LOOKBACK,
-    START_DATE,
-    TRADING_DAYS,
-    UNIVERSE,
+    ResearchConfig,
 )
 from quant_research.data import compute_daily_returns, download_adjusted_close
 from quant_research.metrics import performance_table
@@ -27,28 +21,43 @@ from quant_research.strategies import (
 )
 
 
-def run_research_pipeline() -> None:
-    """Run the full strategy comparison workflow."""
-    prices = download_adjusted_close(UNIVERSE, START_DATE, END_DATE)
+def _build_strategy_returns(
+    prices: pd.DataFrame, config: ResearchConfig
+) -> dict[str, pd.Series]:
+    """Build daily return series for each strategy and benchmark."""
     returns = compute_daily_returns(prices)
-
-    momentum_signals = build_time_series_momentum_signals(prices, MOMENTUM_LOOKBACK)
+    momentum_signals = build_time_series_momentum_signals(
+        prices, config.momentum_lookback
+    )
     momentum_returns, _ = equal_weighted_portfolio_returns(returns, momentum_signals)
 
-    dc_signals = build_dc_signals(prices, DC_THRESHOLD)
+    dc_signals = build_dc_signals(prices, config.dc_threshold)
     dc_returns, _ = equal_weighted_portfolio_returns(returns, dc_signals)
 
-    multi_dc_signals = build_multi_threshold_dc_signals(prices, DC_MULTI_THRESHOLDS)
+    multi_dc_signals = build_multi_threshold_dc_signals(
+        prices, config.dc_multi_thresholds
+    )
     multi_dc_returns, _ = equal_weighted_portfolio_returns(returns, multi_dc_signals)
 
     baseline_returns = buy_and_hold_returns(returns)
 
-    strategy_returns = {
+    return {
         "Time-Series Momentum": momentum_returns,
         "Directional Change": dc_returns,
         "Multi-Threshold DC": multi_dc_returns,
         "Buy & Hold": baseline_returns,
     }
+
+
+def run_research_pipeline(config: ResearchConfig | None = None) -> None:
+    """Run the full strategy comparison workflow."""
+    effective_config = config or ResearchConfig()
+    prices = download_adjusted_close(
+        effective_config.universe,
+        effective_config.start_date,
+        effective_config.end_date,
+    )
+    strategy_returns = _build_strategy_returns(prices, effective_config)
 
     cumulative_map = {
         name: cumulative_returns(series) for name, series in strategy_returns.items()
@@ -75,28 +84,17 @@ def run_research_pipeline() -> None:
         print(f"\nSaved plot to: {chart_path}")
 
 
-def build_research_outputs() -> tuple[pd.DataFrame, dict[str, pd.Series], dict[str, pd.Series]]:
+def build_research_outputs(
+    config: ResearchConfig | None = None,
+) -> tuple[pd.DataFrame, dict[str, pd.Series], dict[str, pd.Series]]:
     """Expose tabular and timeseries outputs for downstream use or testing."""
-    prices = download_adjusted_close(UNIVERSE, START_DATE, END_DATE)
-    returns = compute_daily_returns(prices)
-
-    momentum_returns, _ = equal_weighted_portfolio_returns(
-        returns, build_time_series_momentum_signals(prices, MOMENTUM_LOOKBACK)
+    effective_config = config or ResearchConfig()
+    prices = download_adjusted_close(
+        effective_config.universe,
+        effective_config.start_date,
+        effective_config.end_date,
     )
-    dc_returns, _ = equal_weighted_portfolio_returns(
-        returns, build_dc_signals(prices, DC_THRESHOLD)
-    )
-    multi_dc_returns, _ = equal_weighted_portfolio_returns(
-        returns, build_multi_threshold_dc_signals(prices, DC_MULTI_THRESHOLDS)
-    )
-    baseline_returns = buy_and_hold_returns(returns)
-
-    strategy_returns = {
-        "Time-Series Momentum": momentum_returns,
-        "Directional Change": dc_returns,
-        "Multi-Threshold DC": multi_dc_returns,
-        "Buy & Hold": baseline_returns,
-    }
+    strategy_returns = _build_strategy_returns(prices, effective_config)
     cumulative_map = {
         name: cumulative_returns(series) for name, series in strategy_returns.items()
     }
