@@ -37,6 +37,7 @@ def backtest_signal_strategy(
     net_returns = gross_returns - transaction_costs
 
     previous_signals = lagged_signals.shift(1).fillna(0.0)
+    # Trade count is the number of asset-level position changes observed each day.
     position_changes = (
         lagged_signals.sub(previous_signals).abs().gt(0.0).sum(axis=1).astype(int)
     )

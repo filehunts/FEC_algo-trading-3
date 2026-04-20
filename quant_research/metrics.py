@@ -29,10 +29,25 @@ def total_return(cumulative: pd.Series) -> float:
     return cumulative.iloc[-1] - 1.0
 
 
+def _apply_strategy_order(
+    table: pd.DataFrame, strategy_order: list[str] | None = None
+) -> pd.DataFrame:
+    """Apply a stable report-friendly strategy ordering."""
+    if strategy_order is None:
+        return table.reset_index(drop=True)
+
+    order_map = {name: idx for idx, name in enumerate(strategy_order)}
+    ordered = table.assign(_order=table["Strategy"].map(order_map)).sort_values(
+        ["_order", "Strategy"]
+    )
+    return ordered.drop(columns="_order").reset_index(drop=True)
+
+
 def performance_table(
     backtest_results: dict[str, dict[str, pd.Series | pd.DataFrame]],
     cumulative_returns_map: dict[str, pd.Series],
     trading_days: int = 252,
+    strategy_order: list[str] | None = None,
 ) -> pd.DataFrame:
     """Build a performance summary table for multiple strategies."""
     rows = []
@@ -54,28 +69,47 @@ def performance_table(
             }
         )
 
-    table = pd.DataFrame(rows).set_index("Strategy")
-    return table.sort_values("Annualized Sharpe Ratio", ascending=False)
+    table = pd.DataFrame(rows)
+    return _apply_strategy_order(table, strategy_order)
 
 
-def format_performance_table(summary: pd.DataFrame) -> pd.DataFrame:
-    """Format the summary table for console output."""
-    formatted = summary.copy()
-    percentage_columns = [
-        "Total Return",
-        "Annualized Volatility",
-        "Max Drawdown",
-        "Average Daily Return",
-        "Turnover",
-    ]
+def turnover_summary_table(
+    backtest_results: dict[str, dict[str, pd.Series | pd.DataFrame]],
+    strategy_order: list[str] | None = None,
+) -> pd.DataFrame:
+    """Build a compact turnover and trade count table."""
+    rows = []
+    for name, result in backtest_results.items():
+        rows.append(
+            {
+                "Strategy": name,
+                "Turnover": result["turnover"].mean(),
+                "Number of Trades": int(result["position_changes"].sum()),
+            }
+        )
+
+    return _apply_strategy_order(pd.DataFrame(rows), strategy_order)
+
+
+def format_report_table(
+    table: pd.DataFrame,
+    percentage_columns: list[str] | None = None,
+    decimal_columns: list[str] | None = None,
+    integer_columns: list[str] | None = None,
+) -> pd.DataFrame:
+    """Format a report table for clean console and CSV presentation."""
+    formatted = table.copy()
+    percentage_columns = percentage_columns or []
+    decimal_columns = decimal_columns or []
+    integer_columns = integer_columns or []
 
     for column in percentage_columns:
         formatted[column] = formatted[column].map(lambda x: f"{x:.2%}")
 
-    formatted["Annualized Sharpe Ratio"] = formatted["Annualized Sharpe Ratio"].map(
-        lambda x: f"{x:.2f}"
-    )
-    formatted["Number of Trades / Position Changes"] = formatted[
-        "Number of Trades / Position Changes"
-    ].map(lambda x: f"{int(x)}")
+    for column in decimal_columns:
+        formatted[column] = formatted[column].map(lambda x: f"{x:.2f}")
+
+    for column in integer_columns:
+        formatted[column] = formatted[column].map(lambda x: f"{int(x)}")
+
     return formatted

@@ -18,11 +18,16 @@ pip install -r requirements.txt
 python main.py
 ```
 
-The script downloads daily market data for `SPY`, `QQQ`, `TLT`, and `GLD`, builds signals, runs backtests, prints a performance table, and plots cumulative returns plus drawdowns.
+The script downloads daily market data for `SPY`, `QQQ`, `TLT`, and `GLD`, builds signals, runs backtests, prints report-ready summary tables, and saves a research output package.
 
-It also saves a research package to `output/` containing:
+It also saves a research package to `outputs/` containing:
 
 - `performance_summary.csv`
+- `turnover_summary.csv`
+- `cost_sensitivity.csv`
 - `strategy_daily_returns.csv`
 - `cumulative_returns.png`
 - `drawdowns.png`
+- `turnover_comparison.png`
+- `trade_count_comparison.png`
+- `cost_sensitivity.png`

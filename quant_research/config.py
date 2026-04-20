@@ -5,5 +5,12 @@ MOMENTUM_LOOKBACK = 252
 DC_THRESHOLD = 0.02
 DC_THRESHOLD_WEIGHTS = {0.01: 0.5, 0.02: 0.3, 0.03: 0.2}
 TRANSACTION_COST_RATE = 0.0005
+TRANSACTION_COST_SENSITIVITY = [0.0, 0.0005, 0.0010]
 TRADING_DAYS = 252
-OUTPUT_DIR = "output"
+OUTPUT_DIR = "outputs"
+STRATEGY_ORDER = [
+    "Buy & Hold",
+    "Time-Series Momentum",
+    "Directional Change",
+    "Multi-Threshold DC",
+]
